@@ -1705,7 +1705,7 @@ autoSaveToggle.addEventListener(
 );
 
 
-// Function/variable creation preferences: absent key means forbidden.
+// Automatic detector creation preferences: absent key means forbidden.
 (() => {
   const items = [
     { key: 'allowEntryFunctionCreate', status: 'functionCreateStatus', toggle: 'functionCreateToggle', label: '함수' },
@@ -1717,7 +1717,7 @@ autoSaveToggle.addEventListener(
     if (!status || !button) continue;
     const render = (allowed) => {
       status.textContent = '상태: ' + (allowed ? '허용' : '금지');
-      button.textContent = item.label + ' 추가 ' + (allowed ? '금지하기' : '허용하기');
+      button.textContent = item.label + ' 자동 추가 ' + (allowed ? '금지하기' : '허용하기');
     };
     chrome.storage.local.get([item.key], (result) => render(result[item.key] === true));
     button.addEventListener('click', () => {
