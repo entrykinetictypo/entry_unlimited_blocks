@@ -2384,6 +2384,25 @@ setInterval(
    확장 프로그램 감지용 변수 + 함수 자동 생성
    ========================================= */
 
+// These permissions govern only this extension's automatic detector creation.
+const extensionCheckCreationAllowed = { function: false, variable: false };
+let extensionCheckStableCount = 0;
+let extensionCheckPath = location.pathname;
+let extensionCheckInstalling = false;
+
+window.addEventListener('message', event => {
+    const data = event.data;
+    if (event.source !== window || !data ||
+        data.source !== 'ENTRY_UNLIMITED_BLOCKS' ||
+        data.type !== 'SET_ENTRY_CREATE_PERMISSION') return;
+    if (data.kind !== 'function' && data.kind !== 'variable') return;
+    const allowed = data.allowed === true;
+    if (extensionCheckCreationAllowed[data.kind] !== allowed) {
+        extensionCheckCreationAllowed[data.kind] = allowed;
+        extensionCheckStableCount = 0;
+    }
+});
+
 function makeId() {
     return Math.random()
         .toString(36)
@@ -2448,6 +2467,12 @@ async function installExtensionCheckFunction() {
 
     if (!variable) {
 
+        if (!extensionCheckCreationAllowed.variable) {
+            // The check function requires this variable. Never create it
+            // implicitly when variable auto-creation is disabled.
+            return false;
+        }
+
         Entry.variableContainer
             .addVariable({
                 name: "@_",
@@ -2466,6 +2491,10 @@ async function installExtensionCheckFunction() {
         );
     }
 
+
+    if (!extensionCheckCreationAllowed.function) {
+        return true;
+    }
 
     /* 변수 생성 결과를 작품 데이터에서 다시 확인 */
 
@@ -2755,65 +2784,51 @@ async function installExtensionCheckFunction() {
    Entry 준비 후 자동 실행
    ========================================= */
 
-let extensionCheckStableCount = 0;
-const extensionCheckInstaller =
-    setInterval(
-        async () => {
+const extensionCheckInstaller = setInterval(async () => {
+    if (extensionCheckPath !== location.pathname) {
+        extensionCheckPath = location.pathname;
+        extensionCheckStableCount = 0;
+    }
+    if (window.top !== window || !location.pathname.startsWith('/ws/') ||
+        (!extensionCheckCreationAllowed.variable &&
+         !extensionCheckCreationAllowed.function) ||
+        extensionCheckInstalling || extensionCheckStableCount >= 6 ||
+        !window.Entry || !Entry.variableContainer ||
+        typeof Entry.exportProject !== 'function' ||
+        typeof Entry.loadProject !== 'function') return;
 
-            if (window.top !== window) {
-                return;
-            }
+    extensionCheckInstalling = true;
+    try {
+        const project = Entry.exportProject();
+        const variableExists = project.variables?.some(v => v.name === '@_');
+        const functionExists = hasExtensionCheckFunction(project.functions);
+        const needVariable = extensionCheckCreationAllowed.variable && !variableExists;
+        const needFunction = extensionCheckCreationAllowed.function && !functionExists;
 
-            if (
-                !window.Entry ||
+        if (!needVariable && !needFunction) {
+            extensionCheckStableCount++;
+            return;
+        }
+        extensionCheckStableCount = 0;
+        // Function auto-creation can reuse an existing variable, but must
+        // wait if the variable is missing and its auto-creation is disabled.
+        if (needFunction && !variableExists &&
+            !extensionCheckCreationAllowed.variable) return;
 
-                !Entry.variableContainer ||
-                typeof Entry.exportProject !== "function"
-            ) {
-                return;
-            }
+        await installExtensionCheckFunction();
+    } catch (error) {
+        console.warn('[확장 감지] 자동 생성 실패', error);
+    } finally {
+        extensionCheckInstalling = false;
+    }
+}, 500);
 
-            const project =
-                Entry.exportProject();
+window.addEventListener('pagehide', () => clearInterval(extensionCheckInstaller), { once: true });
+window.postMessage({
+    source: 'ENTRY_UNLIMITED_BLOCKS_PATCH',
+    type: 'REQUEST_STATE'
+}, '*');
 
-            const variableExists =
-                project.variables?.some(
-                    v => v.name === "@_"
-                );
-
-            const functionExists =
-                hasExtensionCheckFunction(
-                    project.functions
-                );
-
-            if (
-                variableExists &&
-                functionExists
-            ) {
-                extensionCheckStableCount++;
-
-                if (
-                    extensionCheckStableCount >= 6
-                ) {
-                    clearInterval(
-                        extensionCheckInstaller
-                    );
-
-                    console.log(
-                        "[확장 감지] 설치 상태 안정화 완료"
-                    );
-                }
-
-                return;
-            }
-
-            extensionCheckStableCount = 0;
-
-            await installExtensionCheckFunction();
-
-        },
-        500
-    );
 const AUTO_SAVE_NEW_URL =
     "https://playentry.org/ws/new?type=normal&mode=block&lang=ko";
 let autoSaveNewProjectAllowed =
@@ -3095,68 +3110,3 @@ if (
         "[새 작품 자동 저장] 저장 완료 확인창 못 찾음"
     );
 }
-
-
-// Guard user-initiated Entry function/variable creation commands.
-// No project data or existing variable/function values are changed.
-(() => {
-  if (window.__entryCreationPermissionsInstalled) return;
-  window.__entryCreationPermissionsInstalled = true;
-  const permitted = { function: false, variable: false };
-
-  window.addEventListener('message', event => {
-    const data = event.data;
-    if (event.source !== window || !data ||
-        data.source !== 'ENTRY_UNLIMITED_BLOCKS' ||
-        data.type !== 'SET_ENTRY_CREATE_PERMISSION') return;
-    if (data.kind === 'function' || data.kind === 'variable') {
-      permitted[data.kind] = data.allowed === true;
-    }
-  });
-
-  const notify = label => {
-    console.warn('[콘솔을 편하게] ' + label + ' 추가가 금지되어 있습니다. 확장 프로그램에서 허용할 수 있습니다.');
-  };
-
-  const hook = () => {
-    const E = window.Entry;
-    if (!E || typeof E.do !== 'function') return;
-    if (E.do.__entryCreationGuard === true) return;
-    const original = E.do;
-    function guardedDo(command, ...args) {
-      if (!permitted.variable && command === 'variableContainerAddVariable') {
-        notify('변수');
-        return;
-      }
-      if (!permitted.function) {
-        if (command === 'funcCreate') {
-          notify('함수');
-          return;
-        }
-        if (command === 'funcEditStart') {
-          // Opening a previously created function for editing remains allowed.
-          const id = args[0];
-          const functions = E.variableContainer?.functions_;
-          const known = id != null && functions &&
-            Object.prototype.hasOwnProperty.call(functions, id);
-          if (!known) {
-            notify('함수');
-            return;
-          }
-        }
-      }
-      return original.apply(this, [command, ...args]);
-    }
-    Object.defineProperty(guardedDo, '__entryCreationGuard', { value: true });
-    try { E.do = guardedDo; } catch (error) {
-      console.warn('[콘솔을 편하게] Entry 생성 명령 제어 적용 실패', error);
-    }
-  };
-  hook();
-  const check = setInterval(hook, 700);
-  window.addEventListener('pagehide', () => clearInterval(check), { once: true });
-  window.postMessage({
-    source: 'ENTRY_UNLIMITED_BLOCKS_PATCH',
-    type: 'REQUEST_STATE'
-  }, '*');
-})();
