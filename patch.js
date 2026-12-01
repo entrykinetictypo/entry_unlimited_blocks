@@ -1899,7 +1899,7 @@ function stopVariableMove() {
         "변수 랜덤 이동 정지"
     );
 }
-  window.addEventListener("message", (event) => {
+  window.addEventListener("message", async (event) => {
     if (event.source !== window) {
         return;
     }
