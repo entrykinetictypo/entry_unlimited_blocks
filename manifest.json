@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "콘솔을 편하게",
-  "version": "1.14.8",
+  "version": "1.14.9",
   "description": "엔트리의 블록 연결 제한을 해제하고, 블록 ID 및 비공식 블록을 편리하게 불러옵니다.",
   "permissions": [
     "storage",
@@ -27,6 +27,17 @@
     }
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://playentry.org/ws*"
+      ],
+      "js": [
+        "special-block-compat.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
     {
       "matches": [
         "https://playentry.org/*"
