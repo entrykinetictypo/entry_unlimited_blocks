@@ -511,6 +511,10 @@ if (
     );
 }
 
+document.getElementById("generateAllBlocks").addEventListener("click", () => {
+    runEntryAction("GENERATE_ALL_BLOCKS");
+});
+
 // 1. 모든 블록 불러오기
 
 document
