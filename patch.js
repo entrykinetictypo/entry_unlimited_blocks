@@ -2212,6 +2212,77 @@ if (action === "SET_COPIED_BLOCK_PROPERTIES" || action === "LOCK_COPIED_PARAMS")
     alert(changed + "개 복사된 블록에 속성 적용 완료. Ctrl+V로 붙여넣으세요.");
     return;
 }
+            if (action === "GENERATE_ALL_BLOCKS") {
+                if (window.__entryGeneratingAllBlocks) return;
+                const entry = window.Entry;
+                if (!entry?.block || typeof entry.exportProject !== "function") {
+                    alert("Entry가 아직 준비되지 않았습니다.");
+                    return;
+                }
+                const project = entry.exportProject();
+                const selectedId = entry.container?.selectedObject?.id;
+                const target = project?.objects?.find(obj => obj.id === selectedId);
+                if (!target) {
+                    alert("정상적으로 로딩된 작품에서 오브젝트를 선택해 주세요.");
+                    return;
+                }
+                const types = Object.keys(entry.block).filter(type =>
+                    !["converters", "mutant", "changeBlockText", "changeBlockEvent"].includes(type)
+                );
+                if (!confirm(types.length + "개 블록을 선택한 오브젝트에 추가합니다. 브라우저가 느려지거나 이미지 요청 오류가 발생할 수 있습니다. 계속할까요?")) return;
+                window.__entryGeneratingAllBlocks = true;
+                const backup = JSON.stringify(project);
+                window.backupProject = backup;
+                try {
+                    const existing = typeof target.script === "string"
+                        ? JSON.parse(target.script)
+                        : target.script || [];
+                    if (!Array.isArray(existing)) throw new Error("지원하지 않는 스크립트 형식");
+                    const maxX = existing.reduce((max, thread) => Math.max(max, Number(thread?.[0]?.x) || 0), 0);
+                    const startX = maxX + 500;
+                    const generated = types.map((type, i) => [{
+                        ...JSON.parse(JSON.stringify(entry.block[type]?.def || {})),
+                        type,
+                        id: entry.generateHash(),
+                        x: startX + Math.floor(i / 20) * 400,
+                        y: 50 + (i % 20) * 100
+                    }]);
+                    target.script = JSON.stringify([...existing, ...generated]);
+                    entry.registerAchievement ??= () => {};
+                    for (const [type, label] of [
+                        ["function_param_string", "문자/숫자값"],
+                        ["function_param_boolean", "판단값"]
+                    ]) {
+                        const block = entry.block[type];
+                        if (block && !block.params?.length) {
+                            block.params = [
+                                { type: "Text", text: label },
+                                { type: "Text", text: "1" }
+                            ];
+                        }
+                    }
+                    entry.clearProject();
+                    await entry.loadProject(project);
+                    if (!entry.isLoadProject) throw new Error("작품 로딩 완료 상태를 확인할 수 없습니다.");
+                    entry.container.selectObject(selectedId);
+                    console.log(NAME, types.length + "개 블록 로딩 요청 완료");
+                    alert(types.length + "개 블록 로딩 요청 완료. 저장하기 전에 블록을 확인하세요.");
+                } catch (error) {
+                    console.error(NAME, "전체 블록 생성 실패", error);
+                    try {
+                        entry.clearProject();
+                        await entry.loadProject(JSON.parse(backup));
+                        entry.container.selectObject(selectedId);
+                    } catch (restoreError) {
+                        console.error(NAME, "원본 복원 실패", restoreError);
+                    }
+                    alert("블록 생성 중 오류가 발생했습니다. 원본 복원을 시도했습니다. 저장하지 말고 콘솔을 확인하세요.");
+                } finally {
+                    window.__entryGeneratingAllBlocks = false;
+                }
+                return;
+            }
+
             if (action === "UNBAN_BLOCKS") {
                 for (let i of Entry.playground.blockMenu._bannedClass) {
                     Entry.playground.blockMenu.unbanClass(i);
