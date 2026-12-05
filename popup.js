@@ -1734,3 +1734,22 @@ autoSaveToggle.addEventListener(
     });
   }
 })();
+
+document.getElementById("openBlockGenerator").addEventListener("click", async () => {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !tab.url?.startsWith("https://playentry.org/ws/")) {
+      alert("엔트리 작품 만들기 페이지에서 사용해 주세요.");
+      return;
+    }
+    await chrome.windows.create({
+      url: chrome.runtime.getURL("block-generator/popup.html") + "?tabId=" + tab.id,
+      type: "popup",
+      width: 500,
+      height: 760,
+      focused: true
+    });
+  } catch (error) {
+    console.error("[비공식 블록 생성기]", error);
+  }
+});
