@@ -955,3 +955,11 @@ function migrateNewProjectData(
     sendCurrent();
   });
 })();
+
+
+// Always show all files in Entry's upload file picker.
+document.addEventListener('click', () => {
+    document.querySelectorAll('input[type="file"]').forEach(input => {
+        input.removeAttribute('accept');
+    });
+}, true);
